@@ -23,7 +23,7 @@ publish_efforts: true
 
 dt: 0.01
 mpm_substep: 0.001      # discrete time step for MPM substepping scheme [s]
-realtime_rate: 1
+realtime_rate: 1.0
 
 q_init_object: [1, 0, 0, 0, 0.38, 0.25, 0.15]
 object_half_widths: [0.03, 0.03, 0.03]

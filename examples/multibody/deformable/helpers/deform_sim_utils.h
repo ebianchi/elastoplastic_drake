@@ -32,7 +32,13 @@ static constexpr const char* kPlatformModel =
 static constexpr const char* kBoxModel =
     "drake/examples/multibody/deformable/models/box.urdf";
 inline const Eigen::VectorXd kQInitFranka =
-    (Eigen::VectorXd(7) << 2.2, 0.8, -1.7, -2.4, 0.93, 2.04, -0.09).finished();
+    // (Eigen::VectorXd(7) << 2.15, 0.8, -1.6, -2.35, 0.95, 2.06, -0.05)
+    //     .finished();
+    // (Eigen::VectorXd(7) << 2.2, 0.8, -1.7, -2.4, 0.93, 2.04,
+    // -0.09).finished();
+    (Eigen::VectorXd(7) << 2.3572, 0.8, -1.7409, -2.4468, 0.9192, 2.0459,
+     0.0044)
+        .finished();
 
 /// Tool attachment frame is the offset from the Panda's link7 frame to its
 /// flange where an end effector can be attached.
