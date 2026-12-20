@@ -1,6 +1,9 @@
+#include <atomic>
+#include <chrono>
 #include <fstream>
 #include <memory>
 #include <regex>
+#include <vector>
 
 #include <gflags/gflags.h>
 
@@ -36,6 +39,20 @@
 #include "drake/visualization/visualization_config_functions.h"
 
 DEFINE_bool(write_files, true, "Enable dumping MPM data to files.");
+DEFINE_double(lockstep_dt, 0.0,
+              "If > 0, advance the simulation in steps of this many simulated "
+              "seconds and, after each step, wait until a message on "
+              "--lockstep_channel reports a utime at least as late as the "
+              "step's end.  This makes closed-loop runs independent of how "
+              "fast the controller computes (it emulates a controller with "
+              "zero compute latency running at 1/lockstep_dt Hz).  0 = run "
+              "freely, as before.");
+DEFINE_string(lockstep_channel, "ELASTOPLASTIC_SC3_DEBUG",
+              "LCM channel whose messages start with an int64 utime field, "
+              "published once per controller update.");
+DEFINE_double(lockstep_timeout, 60.0,
+              "Wall-clock seconds to wait for the controller at each lockstep "
+              "step before continuing anyway (with a warning).");
 DEFINE_double(simulation_time, 1.5, "Desired duration of the simulation [s].");
 DEFINE_int32(testcase, 0, "Test Case.");
 DEFINE_string(lcm_url, "udpm://239.255.76.67:7667?ttl=0",
@@ -186,15 +203,73 @@ int DoMain() {
   //   }
   // Run indefinitely for simulation purposes.  Can use the shorter cutoff time
   // above for testing.
-  simulator.AdvanceTo(std::numeric_limits<double>::infinity());
+  if (FLAGS_lockstep_dt <= 0) {
+    simulator.AdvanceTo(std::numeric_limits<double>::infinity());
+    return 0;
+  }
 
-  return 0;
+  // Lockstep mode.  The controller's message is decoded only for its utime:
+  // LCM encodes an 8-byte type fingerprint and then the first field, here an
+  // int64 utime, big-endian.
+  std::atomic<int64_t> latest_controller_utime{-1};
+  auto lockstep_sub = drake_lcm.Subscribe(
+      FLAGS_lockstep_channel, [&](const void* data, int size) {
+        if (size < 16) return;
+        const uint8_t* bytes = static_cast<const uint8_t*>(data) + 8;
+        int64_t utime = 0;
+        for (int i = 0; i < 8; i++) utime = (utime << 8) | bytes[i];
+        if (utime > latest_controller_utime) latest_controller_utime = utime;
+      });
+  // At each step boundary, re-publish the latest robot state on
+  // <robot_state_channel>_LOCKSTEP, so a controller driven by that channel
+  // (franka_deform_controller --lockstep) computes only at the boundaries.
+  std::vector<uint8_t> latest_robot_state;
+  auto robot_state_sub = drake_lcm.Subscribe(
+      lcm_channel_params.robot_state_channel,
+      [&](const void* data, int size) {
+        const uint8_t* bytes = static_cast<const uint8_t*>(data);
+        latest_robot_state.assign(bytes, bytes + size);
+      });
+  const std::string lockstep_state_channel =
+      lcm_channel_params.robot_state_channel + "_LOCKSTEP";
+  const int64_t tolerance_us = 2000;  // robot state is published at 1 kHz
+  std::cout << "Lockstep mode: dt = " << FLAGS_lockstep_dt << " s, waiting on "
+            << FLAGS_lockstep_channel << ", publishing "
+            << lockstep_state_channel << std::endl;
+  for (int step = 1;; step++) {
+    const double t_target = step * FLAGS_lockstep_dt;
+    simulator.AdvanceTo(t_target);
+    while (drake_lcm.HandleSubscriptions(0) > 0) {
+    }
+    if (!latest_robot_state.empty()) {
+      drake_lcm.Publish(lockstep_state_channel, latest_robot_state.data(),
+                        static_cast<int>(latest_robot_state.size()),
+                        std::nullopt);
+    }
+    const int64_t needed_us =
+        static_cast<int64_t>(t_target * 1e6) - tolerance_us;
+    const auto wait_start = std::chrono::steady_clock::now();
+    while (latest_controller_utime < needed_us) {
+      drake_lcm.HandleSubscriptions(5);
+      const double waited =
+          std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                        wait_start)
+              .count();
+      if (waited > FLAGS_lockstep_timeout) {
+        std::cout << "Lockstep: no controller update for t = " << t_target
+                  << " s after " << waited << " s of waiting; continuing."
+                  << std::endl;
+        break;
+      }
+    }
+  }
 }
 
 }  // namespace deformable
 }  // namespace examples
 }  // namespace drake
 
-int main() {
-  drake::examples::deformable::DoMain();
+int main(int argc, char* argv[]) {
+  gflags::ParseCommandLineFlags(&argc, &argv, true);
+  return drake::examples::deformable::DoMain();
 }
