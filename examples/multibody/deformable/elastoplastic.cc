@@ -267,12 +267,17 @@ int DoMain() {
       drake_lcm.HandleSubscriptions(1);
     }
     if (latest_robot_state.empty()) continue;
+    // Wait for the controller's reply to the state actually published (its
+    // utime can be a few ms before the boundary if the last robot state
+    // message has not arrived).
+    const int64_t reply_needed_us =
+        std::min(needed_us, latest_robot_state_utime);
 
     // Publish the boundary state, and re-publish every 5 s while waiting in
     // case a UDP packet is dropped.
     const auto wait_start = std::chrono::steady_clock::now();
     auto last_publish = wait_start - std::chrono::seconds(10);
-    while (latest_controller_utime < needed_us) {
+    while (latest_controller_utime < reply_needed_us) {
       if (seconds_since(last_publish) > 5.0) {
         drake_lcm.Publish(lockstep_state_channel, latest_robot_state.data(),
                           static_cast<int>(latest_robot_state.size()),
