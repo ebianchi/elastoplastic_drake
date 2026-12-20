@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <fstream>
@@ -208,57 +209,78 @@ int DoMain() {
     return 0;
   }
 
-  // Lockstep mode.  The controller's message is decoded only for its utime:
-  // LCM encodes an 8-byte type fingerprint and then the first field, here an
-  // int64 utime, big-endian.
-  std::atomic<int64_t> latest_controller_utime{-1};
+  // Lockstep mode.  Messages are decoded only for their utime: LCM encodes an
+  // 8-byte type fingerprint and then the first field, here an int64 utime
+  // (big-endian) for both the controller's message and lcmt_robot_output.
+  auto decode_utime = [](const void* data, int size) -> int64_t {
+    if (size < 16) return -1;
+    const uint8_t* bytes = static_cast<const uint8_t*>(data) + 8;
+    int64_t utime = 0;
+    for (int i = 0; i < 8; i++) utime = (utime << 8) | bytes[i];
+    return utime;
+  };
+  int64_t latest_controller_utime = -1;
   auto lockstep_sub = drake_lcm.Subscribe(
       FLAGS_lockstep_channel, [&](const void* data, int size) {
-        if (size < 16) return;
-        const uint8_t* bytes = static_cast<const uint8_t*>(data) + 8;
-        int64_t utime = 0;
-        for (int i = 0; i < 8; i++) utime = (utime << 8) | bytes[i];
-        if (utime > latest_controller_utime) latest_controller_utime = utime;
+        latest_controller_utime =
+            std::max(latest_controller_utime, decode_utime(data, size));
       });
-  // At each step boundary, re-publish the latest robot state on
+  // At each step boundary, re-publish the robot state at the boundary on
   // <robot_state_channel>_LOCKSTEP, so a controller driven by that channel
   // (franka_deform_controller --lockstep) computes only at the boundaries.
   std::vector<uint8_t> latest_robot_state;
+  int64_t latest_robot_state_utime = -1;
   auto robot_state_sub = drake_lcm.Subscribe(
       lcm_channel_params.robot_state_channel,
       [&](const void* data, int size) {
+        const int64_t utime = decode_utime(data, size);
+        if (utime < latest_robot_state_utime) return;
+        latest_robot_state_utime = utime;
         const uint8_t* bytes = static_cast<const uint8_t*>(data);
         latest_robot_state.assign(bytes, bytes + size);
       });
   const std::string lockstep_state_channel =
       lcm_channel_params.robot_state_channel + "_LOCKSTEP";
   const int64_t tolerance_us = 2000;  // robot state is published at 1 kHz
+  auto seconds_since = [](std::chrono::steady_clock::time_point t0) {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
+        .count();
+  };
   std::cout << "Lockstep mode: dt = " << FLAGS_lockstep_dt << " s, waiting on "
             << FLAGS_lockstep_channel << ", publishing "
             << lockstep_state_channel << std::endl;
   for (int step = 1;; step++) {
     const double t_target = step * FLAGS_lockstep_dt;
     simulator.AdvanceTo(t_target);
-    while (drake_lcm.HandleSubscriptions(0) > 0) {
-    }
-    if (!latest_robot_state.empty()) {
-      drake_lcm.Publish(lockstep_state_channel, latest_robot_state.data(),
-                        static_cast<int>(latest_robot_state.size()),
-                        std::nullopt);
-    }
     const int64_t needed_us =
         static_cast<int64_t>(t_target * 1e6) - tolerance_us;
+
+    // The sim's own last robot state message may not have looped back through
+    // LCM yet; wait (briefly) until the state at the boundary has arrived, so
+    // the controller is not handed a stale state.
+    const auto state_wait_start = std::chrono::steady_clock::now();
+    while (latest_robot_state_utime < needed_us &&
+           seconds_since(state_wait_start) < 1.0) {
+      drake_lcm.HandleSubscriptions(1);
+    }
+    if (latest_robot_state.empty()) continue;
+
+    // Publish the boundary state, and re-publish every 5 s while waiting in
+    // case a UDP packet is dropped.
     const auto wait_start = std::chrono::steady_clock::now();
+    auto last_publish = wait_start - std::chrono::seconds(10);
     while (latest_controller_utime < needed_us) {
+      if (seconds_since(last_publish) > 5.0) {
+        drake_lcm.Publish(lockstep_state_channel, latest_robot_state.data(),
+                          static_cast<int>(latest_robot_state.size()),
+                          std::nullopt);
+        last_publish = std::chrono::steady_clock::now();
+      }
       drake_lcm.HandleSubscriptions(5);
-      const double waited =
-          std::chrono::duration<double>(std::chrono::steady_clock::now() -
-                                        wait_start)
-              .count();
-      if (waited > FLAGS_lockstep_timeout) {
+      if (seconds_since(wait_start) > FLAGS_lockstep_timeout) {
         std::cout << "Lockstep: no controller update for t = " << t_target
-                  << " s after " << waited << " s of waiting; continuing."
-                  << std::endl;
+                  << " s after " << seconds_since(wait_start)
+                  << " s of waiting; continuing." << std::endl;
         break;
       }
     }
