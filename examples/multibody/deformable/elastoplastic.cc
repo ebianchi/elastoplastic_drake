@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <fstream>
 #include <memory>
 #include <regex>
@@ -241,7 +242,9 @@ int DoMain() {
       });
   const std::string lockstep_state_channel =
       lcm_channel_params.robot_state_channel + "_LOCKSTEP";
-  const int64_t tolerance_us = 2000;  // robot state is published at 1 kHz
+  // The robot state at a boundary can be up to ~2 ms old (1 kHz publishing,
+  // 10 ms plant steps), so accept anything within 5 ms of the boundary.
+  const int64_t tolerance_us = 5000;
   auto seconds_since = [](std::chrono::steady_clock::time_point t0) {
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
         .count();
@@ -253,7 +256,7 @@ int DoMain() {
     const double t_target = step * FLAGS_lockstep_dt;
     simulator.AdvanceTo(t_target);
     const int64_t needed_us =
-        static_cast<int64_t>(t_target * 1e6) - tolerance_us;
+        std::llround(t_target * 1e6) - tolerance_us;
 
     // The sim's own last robot state message may not have looped back through
     // LCM yet; wait (briefly) until the state at the boundary has arrived, so
