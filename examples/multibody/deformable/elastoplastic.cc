@@ -56,6 +56,9 @@ DEFINE_double(lockstep_timeout, 60.0,
               "Wall-clock seconds to wait for the controller at each lockstep "
               "step before continuing anyway (with a warning).");
 DEFINE_double(simulation_time, 1.5, "Desired duration of the simulation [s].");
+DEFINE_double(lockstep_end_time, 0.0,
+              "In lockstep mode, exit once this much sim time has passed "
+              "(seconds; 0 = run forever).");
 DEFINE_int32(testcase, 0, "Test Case.");
 DEFINE_string(lcm_url, "udpm://239.255.76.67:7667?ttl=0",
               "LCM URL with IP, port, and TTL settings");
@@ -254,6 +257,12 @@ int DoMain() {
             << lockstep_state_channel << std::endl;
   for (int step = 1;; step++) {
     const double t_target = step * FLAGS_lockstep_dt;
+    if (FLAGS_lockstep_end_time > 0 &&
+        t_target > FLAGS_lockstep_end_time + 1e-9) {
+      std::cout << "Lockstep: reached end time " << FLAGS_lockstep_end_time
+                << " s; exiting." << std::endl;
+      return 0;
+    }
     simulator.AdvanceTo(t_target);
     const int64_t needed_us =
         std::llround(t_target * 1e6) - tolerance_us;
@@ -270,8 +279,11 @@ int DoMain() {
     // Wait for the controller's reply to the state actually published (its
     // utime can be a few ms before the boundary if the last robot state
     // message has not arrived).
+    // Allow 10 us of slack: controllers may truncate t * 1e6 (6.243 s ->
+    // 6242999 us), which otherwise never satisfies an exact match and stalls
+    // the run until the timeout.
     const int64_t reply_needed_us =
-        std::min(needed_us, latest_robot_state_utime);
+        std::min(needed_us, latest_robot_state_utime) - 10;
 
     // Publish the boundary state, and re-publish every 5 s while waiting in
     // case a UDP packet is dropped.
