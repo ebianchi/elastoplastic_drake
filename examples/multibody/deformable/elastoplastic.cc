@@ -25,6 +25,8 @@
 #include "drake/geometry/proximity_properties.h"
 #include "drake/geometry/scene_graph.h"
 #include "drake/lcm/drake_lcm.h"
+#include "drake/lcm/lcm_messages.h"
+#include "drake/lcmt_scope.hpp"
 #include "drake/math/rigid_transform.h"
 #include "drake/multibody/parsing/parser.h"
 #include "drake/multibody/plant/deformable_model.h"
@@ -60,6 +62,9 @@ DEFINE_double(lockstep_end_time, 0.0,
               "In lockstep mode, exit once this much sim time has passed "
               "(seconds; 0 = run forever).");
 DEFINE_int32(testcase, 0, "Test Case.");
+DEFINE_bool(publish_body_forces, true,
+            "In lockstep mode, publish the MPM contact force on each rigid body "
+            "(mean over the lockstep interval) on MPM_BODY_FORCES.");
 DEFINE_string(lcm_url, "udpm://239.255.76.67:7667?ttl=0",
               "LCM URL with IP, port, and TTL settings");
 
@@ -252,6 +257,10 @@ int DoMain() {
     return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
         .count();
   };
+  for (int b = 0; b < plant.num_bodies(); b++) {
+    std::cout << "MPM_BODY_FORCES body " << b << ": "
+              << plant.get_body(multibody::BodyIndex(b)).name() << std::endl;
+  }
   std::cout << "Lockstep mode: dt = " << FLAGS_lockstep_dt << " s, waiting on "
             << FLAGS_lockstep_channel << ", publishing "
             << lockstep_state_channel << std::endl;
@@ -263,7 +272,41 @@ int DoMain() {
                 << " s; exiting." << std::endl;
       return 0;
     }
-    simulator.AdvanceTo(t_target);
+    if (FLAGS_publish_body_forces && plant.deformable_model().ExistsMpmModel()) {
+      // Advance one plant step at a time and average the MPM contact force on
+      // each rigid body (the GPU MPM resets it every plant step), so the force
+      // the dough exerts on the end effector can be logged (T-029).
+      const auto& force_plant_context =
+          plant.GetMyContextFromRoot(simulator.get_context());
+      const int n_bodies = plant.num_bodies();
+      std::vector<double> force_sum(3 * n_bodies, 0.0);
+      int n_steps = 0;
+      // Step to exact multiples of the plant step, so each AdvanceTo performs
+      // exactly one discrete update.
+      const int64_t k_end = std::llround(t_target / sim_params.dt);
+      for (int64_t k = std::llround(simulator.get_context().get_time() /
+                                    sim_params.dt) + 1;
+           k <= k_end; k++) {
+        simulator.AdvanceTo(k == k_end ? t_target : k * sim_params.dt);
+        const auto& mpm_state = force_plant_context.template get_abstract_state<
+            multibody::gmpm::GpuMpmState<multibody::gmpm::config::GpuT>>(
+            plant.deformable_model().gpu_mpm_state_index());
+        const auto& f = mpm_state.external_forces_host().F_Bq_W_f;
+        for (int b = 0; b < n_bodies && b < static_cast<int>(f.size()); b++) {
+          for (int j = 0; j < 3; j++) force_sum[3 * b + j] += f[b](j);
+        }
+        n_steps++;
+      }
+      drake::lcmt_scope msg;
+      msg.utime = std::llround(t_target * 1e6);
+      msg.size = 3 * n_bodies;
+      msg.value.resize(msg.size);
+      for (int i = 0; i < msg.size; i++)
+        msg.value[i] = n_steps > 0 ? force_sum[i] / n_steps : 0.0;
+      drake::lcm::Publish(&drake_lcm, "MPM_BODY_FORCES", msg);
+    } else {
+      simulator.AdvanceTo(t_target);
+    }
     const int64_t needed_us =
         std::llround(t_target * 1e6) - tolerance_us;
 

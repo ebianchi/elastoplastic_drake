@@ -487,6 +487,7 @@ drake_cc_binary(
         "//geometry:scene_graph",
         "//lcm",
         "//lcmtypes:lcmt_mpm",
+        "//lcmtypes:scope",
         "//multibody/gpu_mpm:cuda_mpm",
         "//multibody/parsing",
         "//multibody/plant",
