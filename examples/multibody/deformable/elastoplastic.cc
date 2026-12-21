@@ -58,6 +58,11 @@ DEFINE_double(lockstep_timeout, 60.0,
               "Wall-clock seconds to wait for the controller at each lockstep "
               "step before continuing anyway (with a warning).");
 DEFINE_double(simulation_time, 1.5, "Desired duration of the simulation [s].");
+DEFINE_double(lockstep_republish_s, 30.0,
+              "With --lockstep_dt: wall-clock seconds between re-publishes of "
+              "the boundary state while waiting for the controller (a guard "
+              "against a dropped UDP packet).  Keep it above the controller's "
+              "plan time: the controller plans again on every re-publish.");
 DEFINE_double(lockstep_end_time, 0.0,
               "In lockstep mode, exit once this much sim time has passed "
               "(seconds; 0 = run forever).");
@@ -328,12 +333,12 @@ int DoMain() {
     const int64_t reply_needed_us =
         std::min(needed_us, latest_robot_state_utime) - 10;
 
-    // Publish the boundary state, and re-publish every 5 s while waiting in
-    // case a UDP packet is dropped.
+    // Publish the boundary state, and re-publish every lockstep_republish_s
+    // while waiting in case a UDP packet is dropped.
     const auto wait_start = std::chrono::steady_clock::now();
-    auto last_publish = wait_start - std::chrono::seconds(10);
+    auto last_publish = wait_start - std::chrono::hours(1);
     while (latest_controller_utime < reply_needed_us) {
-      if (seconds_since(last_publish) > 5.0) {
+      if (seconds_since(last_publish) > FLAGS_lockstep_republish_s) {
         drake_lcm.Publish(lockstep_state_channel, latest_robot_state.data(),
                           static_cast<int>(latest_robot_state.size()),
                           std::nullopt);
