@@ -25,6 +25,8 @@ dt: 0.01
 mpm_substep: 0.001      # discrete time step for MPM substepping scheme [s]
 realtime_rate: 1.0
 
+# [qw, qx, qy, qz, x, y, z] of the block's center; it starts rotated by the
+# quaternion about its center.
 q_init_object: [1, 0, 0, 0, 0.38, 0.25, 0.15]
 object_half_widths: [0.03, 0.03, 0.03]
 

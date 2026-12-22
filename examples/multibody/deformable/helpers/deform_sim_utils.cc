@@ -95,14 +95,34 @@ void AddMpmBlockToPlant(drake::multibody::MultibodyPlant<double>* plant,
                         const ElastoPlasticSimParams& sim_params,
                         const bool& write_files) {
   DeformableModel<double>& deformable_model = plant->mutable_deformable_model();
-  deformable_model.RegisterMpmParticle(
-      {sim_params.q_init_object[4] - sim_params.object_half_widths[0],
-       sim_params.q_init_object[5] - sim_params.object_half_widths[1],
-       sim_params.q_init_object[6] - sim_params.object_half_widths[2]},
-      {sim_params.q_init_object[4] + sim_params.object_half_widths[0],
-       sim_params.q_init_object[5] + sim_params.object_half_widths[1],
-       sim_params.q_init_object[6] + sim_params.object_half_widths[2]},
-      mpm_params.points_per_cell, mpm_params.cell_side_length);
+  const Eigen::Vector3d center = sim_params.q_init_object.tail<3>();
+  const Eigen::Vector3d lower = center - sim_params.object_half_widths;
+  const Eigen::Vector3d upper = center + sim_params.object_half_widths;
+  const Eigen::Quaterniond quat(
+      sim_params.q_init_object[0], sim_params.q_init_object[1],
+      sim_params.q_init_object[2], sim_params.q_init_object[3]);
+  if (quat.vec().norm() < 1e-9) {
+    deformable_model.RegisterMpmParticle(
+        {lower[0], lower[1], lower[2]}, {upper[0], upper[1], upper[2]},
+        mpm_params.points_per_cell, mpm_params.cell_side_length);
+  } else {
+    // Sample the axis-aligned block as above, then rotate it about its center.
+    using GpuT = multibody::gmpm::config::GpuT;
+    const GpuT lo[3] = {GpuT(lower[0]), GpuT(lower[1]), GpuT(lower[2])};
+    const GpuT hi[3] = {GpuT(upper[0]), GpuT(upper[1]), GpuT(upper[2])};
+    const auto samples = multibody::gmpm::sample_particle_mpm_box(
+        lo, hi, GpuT(mpm_params.points_per_cell),
+        GpuT(mpm_params.cell_side_length));
+    const Eigen::Matrix3d R = quat.normalized().toRotationMatrix();
+    std::vector<Vector3<double>> pos;
+    for (const auto& p : samples) {
+      pos.push_back(center + R * (p.template cast<double>() - center));
+    }
+    const std::vector<Vector3<double>> vel(pos.size(),
+                                           Vector3<double>::Zero());
+    deformable_model.RegisterMpmParticle(
+        pos, vel, (upper - lower).prod() / pos.size());
+  }
 
   MpmConfigParams mpm_config;
   mpm_config.domain_bits = mpm_params.domain_bits;
