@@ -106,8 +106,9 @@ void AddWallsToPlant(MultibodyPlant<double>* plant,
                                      multibody::CoulombFriction<double>(1, 1));
     plant->RegisterVisualGeometry(plant->world_body(), X_WB, box, name,
                                   Eigen::Vector4d(0.5, 0.5, 0.55, 0.6));
-    std::cout << "Added " << name << " from " << lower.transpose() << " to "
-              << upper.transpose() << std::endl;
+    std::cout << "Added " << name << ":";
+    for (double v : wall) std::cout << " " << v;
+    std::cout << std::endl;
   }
 }
 
