@@ -49,6 +49,8 @@ DEFINE_string(out, "", "Output file.");
 DEFINE_double(table_height, 0.1, "Height of the table under the dough [m].");
 DEFINE_int32(batch, 16, "Largest number of jobs in one scene.");
 DEFINE_int32(spacing, 11, "Distance between copies [grid cells].");
+DEFINE_double(friction_scale, 1, "Times the contact friction of the dough.");
+DEFINE_double(yield_scale, 1, "Times the yield stress of the dough.");
 DEFINE_double(dough_volume, 2.16e-4, "Volume of the dough [m^3].");
 
 namespace drake {
@@ -268,9 +270,11 @@ int DoMain() {
   const auto sim_params = yaml::LoadYamlFile<ElastoPlasticSimParams>(
       FindResource(kRelativeParamFolder + "elastoplastic_sim_params.yaml")
           .get_absolute_path_or_throw());
-  const auto mpm_params = yaml::LoadYamlFile<MpmParams>(
+  auto mpm_params = yaml::LoadYamlFile<MpmParams>(
       FindResource(kRelativeParamFolder + "mpm_params.yaml")
           .get_absolute_path_or_throw());
+  mpm_params.contact_friction_mu *= FLAGS_friction_scale;
+  mpm_params.particle_yield_stress *= FLAGS_yield_scale;
   std::ofstream out(FLAGS_out, std::ios::binary);
   DRAKE_THROW_UNLESS(out.good());
   std::map<std::string, std::vector<Vector3d>> clouds;
