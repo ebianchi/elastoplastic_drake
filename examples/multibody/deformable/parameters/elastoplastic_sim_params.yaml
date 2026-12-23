@@ -29,6 +29,8 @@ realtime_rate: 1.0
 # quaternion about its center.
 q_init_object: [1, 0, 0, 0, 0.38, 0.25, 0.15]
 object_half_widths: [0.03, 0.03, 0.03]
+# T-079: fixed boxes, each [x_min, y_min, z_min, x_max, y_max, z_max] [m].
+walls: []
 
 camera_pose: [0.4, -0.1, 0.3]
 camera_target: [0.2, 0.3, 0.1]

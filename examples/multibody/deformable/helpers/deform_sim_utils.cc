@@ -90,6 +90,27 @@ ModelInstanceIndex AddFrankaToPlant(MultibodyPlant<double>* plant,
   return franka_index;
 }
 
+void AddWallsToPlant(MultibodyPlant<double>* plant,
+                     const ElastoPlasticSimParams& sim_params) {
+  int i = 0;
+  for (const std::vector<double>& wall : sim_params.walls) {
+    DRAKE_THROW_UNLESS(wall.size() == 6);
+    const Vector3d lower(wall[0], wall[1], wall[2]);
+    const Vector3d upper(wall[3], wall[4], wall[5]);
+    const Vector3d size = upper - lower;
+    DRAKE_THROW_UNLESS((size.array() > 0).all());
+    const geometry::Box box(size);
+    const RigidTransformd X_WB(Vector3d(0.5 * (lower + upper)));
+    const std::string name = "wall_" + std::to_string(i++);
+    plant->RegisterCollisionGeometry(plant->world_body(), X_WB, box, name,
+                                     multibody::CoulombFriction<double>(1, 1));
+    plant->RegisterVisualGeometry(plant->world_body(), X_WB, box, name,
+                                  Eigen::Vector4d(0.5, 0.5, 0.55, 0.6));
+    std::cout << "Added " << name << " from " << lower.transpose() << " to "
+              << upper.transpose() << std::endl;
+  }
+}
+
 void AddMpmBlockToPlant(drake::multibody::MultibodyPlant<double>* plant,
                         const MpmParams& mpm_params,
                         const ElastoPlasticSimParams& sim_params,

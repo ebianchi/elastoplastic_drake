@@ -127,6 +127,8 @@ int DoMain() {
     robot_index = AddGenericRobotToPlant(&plant, &scene_graph, sim_params);
   }
 
+  AddWallsToPlant(&plant, sim_params);
+
   // Add the object (dough) as an MPM entity.
   AddMpmBlockToPlant(&plant, mpm_params, sim_params, FLAGS_write_files);
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <vector>
+
 #include <Eigen/Dense>
 
 #include "drake/common/yaml/yaml_read_archive.h"
@@ -20,6 +22,9 @@ struct ElastoPlasticSimParams {
   Eigen::VectorXd q_init_robot;
   Eigen::VectorXd q_init_object;
   Eigen::Vector3d object_half_widths;
+  // T-079: fixed boxes the dough can be pushed against, each given in the world
+  // frame as [x_min, y_min, z_min, x_max, y_max, z_max].
+  std::vector<std::vector<double>> walls;
   Eigen::Vector3d camera_pose;
   Eigen::Vector3d camera_target;
   bool use_franka;
@@ -41,6 +46,7 @@ struct ElastoPlasticSimParams {
     a->Visit(DRAKE_NVP(q_init_robot));
     a->Visit(DRAKE_NVP(q_init_object));
     a->Visit(DRAKE_NVP(object_half_widths));
+    a->Visit(DRAKE_NVP(walls));
     a->Visit(DRAKE_NVP(camera_pose));
     a->Visit(DRAKE_NVP(camera_target));
     a->Visit(DRAKE_NVP(use_franka));

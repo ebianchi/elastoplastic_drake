@@ -77,6 +77,10 @@ drake::multibody::ModelInstanceIndex AddFrankaToPlant(
     const bool& include_ground_and_platform = true,
     const bool& include_box = false);
 
+// Adds the fixed boxes in sim_params.walls to the world body (T-079).
+void AddWallsToPlant(drake::multibody::MultibodyPlant<double>* plant,
+                     const ElastoPlasticSimParams& sim_params);
+
 /// Add an MPM block to a given multibody plant.
 /// @param plant a pointer to the MultibodyPlant
 /// @param mpm_params the MPM parameters for the dough
