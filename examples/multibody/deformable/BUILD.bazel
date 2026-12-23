@@ -501,6 +501,41 @@ drake_cc_binary(
 )
 
 drake_cc_binary(
+    name = "stroke_oracle",
+    srcs = [
+        "stroke_oracle.cc",
+    ],
+    data = [
+        "@drake_models//:allegro_hand_description",
+        "@drake_models//:franka_description",
+        "//examples/multibody/deformable/parameters:yamls",
+        ":models",
+    ],
+    deps = [
+        "//examples/multibody/deformable:mpm_points_sender",
+        "//examples/multibody/deformable:robot_lcm_systems",
+        "//examples/multibody/deformable/helpers:deform_sim_utils",
+        "//examples/multibody/deformable/parameters:elastoplastic_sim_params",
+        "//examples/multibody/deformable/parameters:elastoplastic_lcm_params",
+        "//examples/multibody/deformable/parameters:mpm_params",
+        "//geometry:drake_visualizer",
+        "//geometry:scene_graph",
+        "//lcm",
+        "//lcmtypes:lcmt_mpm",
+        "//lcmtypes:scope",
+        "//multibody/gpu_mpm:cuda_mpm",
+        "//multibody/parsing",
+        "//multibody/plant",
+        "//systems/analysis:simulator",
+        "//systems/framework:diagram",
+        "//systems/lcm",
+        "//systems/primitives:subvector_pass_through",
+        "//visualization",
+        "@gflags",
+    ],
+)
+
+drake_cc_binary(
     name = "shake",
     srcs = [
         "shake.cc",

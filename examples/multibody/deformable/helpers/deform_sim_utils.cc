@@ -112,6 +112,30 @@ void AddWallsToPlant(MultibodyPlant<double>* plant,
   }
 }
 
+MpmConfigParams<multibody::gmpm::config::GpuT> MakeMpmConfig(
+    const MpmParams& mpm_params, const ElastoPlasticSimParams& sim_params,
+    const bool& write_files) {
+  MpmConfigParams mpm_config;
+  mpm_config.domain_bits = mpm_params.domain_bits;
+  mpm_config.grid_block_spacing = mpm_params.grid_block_spacing;
+  mpm_config.youngs_modules = mpm_params.youngs_modulus;
+  mpm_config.poisson_ratio = mpm_params.poisson_ratio;
+  mpm_config.particle_yield_stress = mpm_params.particle_yield_stress;
+  mpm_config.particle_plasticity = mpm_params.particle_plasticity;
+  mpm_config.particle_linear_corotated = mpm_params.particle_linear_corotated;
+  mpm_config.density = mpm_params.density;
+  mpm_config.rpic_damping = mpm_params.rpic_damping;
+
+  mpm_config.substep_dt = sim_params.mpm_substep;
+  mpm_config.write_files = write_files;
+  mpm_config.contact_stiffness = mpm_params.contact_stiffness;
+  mpm_config.contact_damping = mpm_params.contact_damping;
+  mpm_config.contact_friction_mu = mpm_params.contact_friction_mu;
+  // Seems to be a boundary condition.  111 fixes the bottom z height.
+  // mpm_config.mpm_bc = 111;
+  return mpm_config;
+}
+
 void AddMpmBlockToPlant(drake::multibody::MultibodyPlant<double>* plant,
                         const MpmParams& mpm_params,
                         const ElastoPlasticSimParams& sim_params,
@@ -146,25 +170,8 @@ void AddMpmBlockToPlant(drake::multibody::MultibodyPlant<double>* plant,
         pos, vel, (upper - lower).prod() / pos.size());
   }
 
-  MpmConfigParams mpm_config;
-  mpm_config.domain_bits = mpm_params.domain_bits;
-  mpm_config.grid_block_spacing = mpm_params.grid_block_spacing;
-  mpm_config.youngs_modules = mpm_params.youngs_modulus;
-  mpm_config.poisson_ratio = mpm_params.poisson_ratio;
-  mpm_config.particle_yield_stress = mpm_params.particle_yield_stress;
-  mpm_config.particle_plasticity = mpm_params.particle_plasticity;
-  mpm_config.particle_linear_corotated = mpm_params.particle_linear_corotated;
-  mpm_config.density = mpm_params.density;
-  mpm_config.rpic_damping = mpm_params.rpic_damping;
-
-  mpm_config.substep_dt = sim_params.mpm_substep;
-  mpm_config.write_files = write_files;
-  mpm_config.contact_stiffness = mpm_params.contact_stiffness;
-  mpm_config.contact_damping = mpm_params.contact_damping;
-  mpm_config.contact_friction_mu = mpm_params.contact_friction_mu;
-  // Seems to be a boundary condition.  111 fixes the bottom z height.
-  // mpm_config.mpm_bc = 111;
-  deformable_model.SetMpmConfig(std::move(mpm_config));
+  deformable_model.SetMpmConfig(
+      MakeMpmConfig(mpm_params, sim_params, write_files));
 }
 
 }  // namespace deformable

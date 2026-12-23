@@ -81,6 +81,12 @@ drake::multibody::ModelInstanceIndex AddFrankaToPlant(
 void AddWallsToPlant(drake::multibody::MultibodyPlant<double>* plant,
                      const ElastoPlasticSimParams& sim_params);
 
+/// The MPM configuration that the parameter files describe.
+drake::multibody::gmpm::MpmConfigParams<drake::multibody::gmpm::config::GpuT>
+MakeMpmConfig(const MpmParams& mpm_params,
+              const ElastoPlasticSimParams& sim_params,
+              const bool& write_files);
+
 /// Add an MPM block to a given multibody plant.
 /// @param plant a pointer to the MultibodyPlant
 /// @param mpm_params the MPM parameters for the dough
