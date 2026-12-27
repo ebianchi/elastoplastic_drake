@@ -147,12 +147,16 @@ void AddMpmBlockToPlant(drake::multibody::MultibodyPlant<double>* plant,
   const Eigen::Quaterniond quat(
       sim_params.q_init_object[0], sim_params.q_init_object[1],
       sim_params.q_init_object[2], sim_params.q_init_object[3]);
-  if (quat.vec().norm() < 1e-9) {
+  const std::string& shape = sim_params.object_shape;
+  const bool is_box = shape == "box";
+  DRAKE_THROW_UNLESS(is_box || shape == "ellipsoid" || shape == "cylinder");
+  if (is_box && quat.vec().norm() < 1e-9) {
     deformable_model.RegisterMpmParticle(
         {lower[0], lower[1], lower[2]}, {upper[0], upper[1], upper[2]},
         mpm_params.points_per_cell, mpm_params.cell_side_length);
   } else {
-    // Sample the axis-aligned block as above, then rotate it about its center.
+    // Sample the axis-aligned block as above, keep what lies inside the shape,
+    // then rotate it about its center.
     using GpuT = multibody::gmpm::config::GpuT;
     const GpuT lo[3] = {GpuT(lower[0]), GpuT(lower[1]), GpuT(lower[2])};
     const GpuT hi[3] = {GpuT(upper[0]), GpuT(upper[1]), GpuT(upper[2])};
@@ -162,12 +166,18 @@ void AddMpmBlockToPlant(drake::multibody::MultibodyPlant<double>* plant,
     const Eigen::Matrix3d R = quat.normalized().toRotationMatrix();
     std::vector<Vector3<double>> pos;
     for (const auto& p : samples) {
-      pos.push_back(center + R * (p.template cast<double>() - center));
+      const Eigen::Vector3d q = p.template cast<double>() - center;
+      Eigen::Vector3d u = q.cwiseQuotient(sim_params.object_half_widths);
+      if (shape == "cylinder") u[0] = 0;
+      if (!is_box && u.norm() > 1) continue;
+      pos.push_back(center + R * q);
     }
+    const double fill =
+        is_box ? 1.0 : (shape == "cylinder" ? M_PI / 4 : M_PI / 6);
     const std::vector<Vector3<double>> vel(pos.size(),
                                            Vector3<double>::Zero());
     deformable_model.RegisterMpmParticle(
-        pos, vel, (upper - lower).prod() / pos.size());
+        pos, vel, fill * (upper - lower).prod() / pos.size());
   }
 
   deformable_model.SetMpmConfig(

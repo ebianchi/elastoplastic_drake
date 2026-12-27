@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -22,6 +23,9 @@ struct ElastoPlasticSimParams {
   Eigen::VectorXd q_init_robot;
   Eigen::VectorXd q_init_object;
   Eigen::Vector3d object_half_widths;
+  // T-089: "box", "ellipsoid" or "cylinder" (axis along the object's x), each
+  // filling the box of object_half_widths.
+  std::string object_shape;
   // T-079: fixed boxes the dough can be pushed against, each given in the world
   // frame as [x_min, y_min, z_min, x_max, y_max, z_max].
   std::vector<std::vector<double>> walls;
@@ -46,6 +50,7 @@ struct ElastoPlasticSimParams {
     a->Visit(DRAKE_NVP(q_init_robot));
     a->Visit(DRAKE_NVP(q_init_object));
     a->Visit(DRAKE_NVP(object_half_widths));
+    a->Visit(DRAKE_NVP(object_shape));
     a->Visit(DRAKE_NVP(walls));
     a->Visit(DRAKE_NVP(camera_pose));
     a->Visit(DRAKE_NVP(camera_target));
