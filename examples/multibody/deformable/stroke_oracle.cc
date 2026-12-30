@@ -51,6 +51,7 @@ DEFINE_int32(batch, 16, "Largest number of jobs in one scene.");
 DEFINE_int32(spacing, 11, "Distance between copies [grid cells].");
 DEFINE_double(friction_scale, 1, "Times the contact friction of the dough.");
 DEFINE_double(yield_scale, 1, "Times the yield stress of the dough.");
+DEFINE_double(tip_radius, 0.0195, "Radius of the spherical tip [m].");
 DEFINE_double(dough_volume, 2.16e-4, "Volume of the dough [m^3].");
 
 namespace drake {
@@ -161,7 +162,7 @@ void Run(const std::vector<Job>& jobs,
 
   // The tools: the sphere and the peg above it (end_effector_full.urdf).
   const auto tiny = multibody::SpatialInertia<double>::SolidSphereWithMass(
-      1e-4, 0.0195);
+      1e-4, FLAGS_tip_radius);
   std::vector<multibody::ModelInstanceIndex> tools;
   std::vector<Vector3d> shift;
   std::vector<Vector3d> dough;
@@ -179,12 +180,12 @@ void Run(const std::vector<Job>& jobs,
     const auto& bz = plant.AddRigidBody(
         "tip" + id, tool,
         multibody::SpatialInertia<double>::SolidSphereWithMass(jobs[i].mass,
-                                                               0.0195));
+                                                               FLAGS_tip_radius));
     tool_geometry.Add(plant.RegisterCollisionGeometry(
-        bz, RigidTransformd::Identity(), geometry::Sphere(0.0195), "tip" + id,
+        bz, RigidTransformd::Identity(), geometry::Sphere(FLAGS_tip_radius), "tip" + id,
         friction));
     tool_geometry.Add(plant.RegisterCollisionGeometry(
-        bz, RigidTransformd(Vector3d(0, 0, 0.0661)),
+        bz, RigidTransformd(Vector3d(0, 0, 0.0466 + FLAGS_tip_radius)),
         geometry::Cylinder(0.0127, 0.1016), "peg" + id, friction));
     const multibody::RigidBody<double>* parents[3] = {&plant.world_body(), &bx,
                                                       &by};
